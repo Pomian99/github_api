@@ -11,7 +11,7 @@ services:
     volumes:
       - github_api-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U clinic -d clinic"]
+      test: ["CMD-SHELL", "pg_isready -U github_api -d github_api"]
       interval: 2s
       timeout: 3s
       retries: 15
