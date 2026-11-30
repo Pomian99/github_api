@@ -1,0 +1,4 @@
+databaseChangeLog:
+  - include:
+      file: versions/001-repositories.yaml
+      relativeToChangelogFile: true
