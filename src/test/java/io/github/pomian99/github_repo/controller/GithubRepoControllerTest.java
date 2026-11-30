@@ -2,8 +2,11 @@ package io.github.pomian99.github_repo.controller;
 
 import feign.FeignException;
 import feign.Request;
+import io.github.pomian99.github_repo.exception.RepositoryAlreadySavedException;
 import io.github.pomian99.github_repo.exception.RepositoryNotFoundException;
+import io.github.pomian99.github_repo.model.RepoDetail;
 import io.github.pomian99.github_repo.service.GithubRepoService;
+import io.github.pomian99.github_repo.service.LocalRepoService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -12,11 +15,13 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Map;
 
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -24,11 +29,67 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(GithubRepoController.class)
 class GithubRepoControllerTest {
 
+    private static final RepoDetail HELLO_WORLD = new RepoDetail(
+            "octocat/Hello-World",
+            "My first repository on GitHub!",
+            "https://github.com/octocat/Hello-World.git",
+            3200,
+            Instant.parse("2011-01-26T19:01:12Z")
+    );
+
     @Autowired
     MockMvc mockMvc;
 
     @MockitoBean
     GithubRepoService githubRepoService;
+
+    @MockitoBean
+    LocalRepoService localRepoService;
+
+    @Test
+    void saveRepository_notSavedBefore_returnsCreatedWithDetails() throws Exception {
+        // given
+        when(localRepoService.save("octocat", "hello-world")).thenReturn(HELLO_WORLD);
+
+        // when
+        var result = mockMvc.perform(post("/repositories/octocat/hello-world"));
+
+        // then
+        result.andExpect(status().isCreated())
+                .andExpect(jsonPath("$.fullName").value("octocat/Hello-World"))
+                .andExpect(jsonPath("$.description").value("My first repository on GitHub!"))
+                .andExpect(jsonPath("$.cloneUrl").value("https://github.com/octocat/Hello-World.git"))
+                .andExpect(jsonPath("$.stars").value(3200))
+                .andExpect(jsonPath("$.createdAt").value("2011-01-26T19:01:12Z"));
+    }
+
+    @Test
+    void saveRepository_alreadySaved_returnsConflict() throws Exception {
+        // given
+        when(localRepoService.save("octocat", "hello-world"))
+                .thenThrow(new RepositoryAlreadySavedException("octocat", "hello-world"));
+
+        // when
+        var result = mockMvc.perform(post("/repositories/octocat/hello-world"));
+
+        // then
+        result.andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Repository octocat/hello-world is already saved"));
+    }
+
+    @Test
+    void saveRepository_notFoundOnGithub_returnsNotFound() throws Exception {
+        // given
+        when(localRepoService.save("octocat", "missing"))
+                .thenThrow(new RepositoryNotFoundException("octocat", "missing"));
+
+        // when
+        var result = mockMvc.perform(post("/repositories/octocat/missing"));
+
+        // then
+        result.andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Repository octocat/missing not found"));
+    }
 
     @Test
     void getRepository_notFoundOnGithub_returnsProblemDetail() throws Exception {

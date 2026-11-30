@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -71,6 +72,30 @@ class LocalRepoRepositoryTest {
 
         // then
         assertTrue(found.isEmpty());
+    }
+
+    @Test
+    void existsByFullNameIgnoreCase_nameInDifferentCase_returnsTrue() {
+        // given
+        localRepoRepository.save(springBoot());
+
+        // when
+        boolean exists = localRepoRepository.existsByFullNameIgnoreCase("SPRING-PROJECTS/SPRING-BOOT");
+
+        // then
+        assertTrue(exists);
+    }
+
+    @Test
+    void existsByFullNameIgnoreCase_unknownName_returnsFalse() {
+        // given
+        localRepoRepository.save(springBoot());
+
+        // when
+        boolean exists = localRepoRepository.existsByFullNameIgnoreCase("spring-projects/spring-framework");
+
+        // then
+        assertFalse(exists);
     }
 
     @Test

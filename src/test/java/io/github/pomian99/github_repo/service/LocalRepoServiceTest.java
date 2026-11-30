@@ -1,0 +1,108 @@
+package io.github.pomian99.github_repo.service;
+
+import io.github.pomian99.github_repo.exception.RepositoryAlreadySavedException;
+import io.github.pomian99.github_repo.exception.RepositoryNotFoundException;
+import io.github.pomian99.github_repo.model.LocalRepositoryDetail;
+import io.github.pomian99.github_repo.model.RepoDetail;
+import io.github.pomian99.github_repo.repository.LocalRepoRepository;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.time.Instant;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class LocalRepoServiceTest {
+
+    private static final Instant CREATED_AT = Instant.parse("2011-01-26T19:01:12Z");
+
+    @Mock
+    GithubRepoService githubRepoService;
+
+    @Mock
+    LocalRepoRepository localRepoRepository;
+
+    @InjectMocks
+    LocalRepoService localRepoService;
+
+    @Test
+    void save_notSavedBefore_savesRepositoryFromGithub() {
+        // given
+        when(localRepoRepository.existsByFullNameIgnoreCase("octocat/hello-world")).thenReturn(false);
+        when(githubRepoService.getRepoDetail("octocat", "hello-world")).thenReturn(helloWorld());
+        // The service logs the id of the saved repository, so the mocked save has to return
+        // something. It returns what it got.
+        when(localRepoRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        // when
+        RepoDetail result = localRepoService.save("octocat", "hello-world");
+
+        // then
+        ArgumentCaptor<LocalRepositoryDetail> captor = ArgumentCaptor.forClass(LocalRepositoryDetail.class);
+        verify(localRepoRepository).save(captor.capture());
+        LocalRepositoryDetail saved = captor.getValue();
+        assertNull(saved.getId());
+        assertEquals("octocat/Hello-World", saved.getFullName());
+        assertEquals("My first repository on GitHub!", saved.getDescription());
+        assertEquals("https://github.com/octocat/Hello-World.git", saved.getCloneUrl());
+        assertEquals(3200, saved.getStars());
+        assertEquals(CREATED_AT, saved.getCreatedAt());
+        assertEquals(helloWorld(), result);
+    }
+
+    @Test
+    void save_alreadySaved_throwsAlreadySavedWithoutAskingGithub() {
+        // given
+        when(localRepoRepository.existsByFullNameIgnoreCase("octocat/hello-world")).thenReturn(true);
+
+        // when
+        RepositoryAlreadySavedException exception = assertThrows(
+                RepositoryAlreadySavedException.class,
+                () -> localRepoService.save("octocat", "hello-world")
+        );
+
+        // then
+        assertEquals("Repository octocat/hello-world is already saved", exception.getMessage());
+        verifyNoInteractions(githubRepoService);
+        verify(localRepoRepository, never()).save(any());
+    }
+
+    @Test
+    void save_notFoundOnGithub_savesNothing() {
+        // given
+        when(localRepoRepository.existsByFullNameIgnoreCase("octocat/missing")).thenReturn(false);
+        when(githubRepoService.getRepoDetail("octocat", "missing"))
+                .thenThrow(new RepositoryNotFoundException("octocat", "missing"));
+
+        // when
+        assertThrows(
+                RepositoryNotFoundException.class,
+                () -> localRepoService.save("octocat", "missing")
+        );
+
+        // then
+        verify(localRepoRepository, never()).save(any());
+    }
+
+    private static RepoDetail helloWorld() {
+        return new RepoDetail(
+                "octocat/Hello-World",
+                "My first repository on GitHub!",
+                "https://github.com/octocat/Hello-World.git",
+                3200,
+                CREATED_AT
+        );
+    }
+}
