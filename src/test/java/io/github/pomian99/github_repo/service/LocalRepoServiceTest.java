@@ -2,6 +2,7 @@ package io.github.pomian99.github_repo.service;
 
 import io.github.pomian99.github_repo.exception.RepositoryAlreadySavedException;
 import io.github.pomian99.github_repo.exception.RepositoryNotFoundException;
+import io.github.pomian99.github_repo.exception.RepositoryNotSavedException;
 import io.github.pomian99.github_repo.model.LocalRepositoryDetail;
 import io.github.pomian99.github_repo.model.RepoDetail;
 import io.github.pomian99.github_repo.repository.LocalRepoRepository;
@@ -13,6 +14,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -94,6 +96,42 @@ class LocalRepoServiceTest {
 
         // then
         verify(localRepoRepository, never()).save(any());
+    }
+
+    @Test
+    void findSaved_saved_returnsStoredDetails() {
+        // given
+        LocalRepositoryDetail stored = new LocalRepositoryDetail(
+                1L,
+                "octocat/Hello-World",
+                "My first repository on GitHub!",
+                "https://github.com/octocat/Hello-World.git",
+                3200,
+                CREATED_AT
+        );
+        when(localRepoRepository.findByFullNameIgnoreCase("octocat/hello-world")).thenReturn(Optional.of(stored));
+
+        // when
+        RepoDetail result = localRepoService.findSaved("octocat", "hello-world");
+
+        // then
+        assertEquals(helloWorld(), result);
+        verifyNoInteractions(githubRepoService);
+    }
+
+    @Test
+    void findSaved_notSaved_throwsNotSaved() {
+        // given
+        when(localRepoRepository.findByFullNameIgnoreCase("octocat/hello-world")).thenReturn(Optional.empty());
+
+        // when
+        RepositoryNotSavedException exception = assertThrows(
+                RepositoryNotSavedException.class,
+                () -> localRepoService.findSaved("octocat", "hello-world")
+        );
+
+        // then
+        assertEquals("Repository octocat/hello-world is not saved", exception.getMessage());
     }
 
     private static RepoDetail helloWorld() {

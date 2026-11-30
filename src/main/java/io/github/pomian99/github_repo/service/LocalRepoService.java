@@ -1,12 +1,14 @@
 package io.github.pomian99.github_repo.service;
 
 import io.github.pomian99.github_repo.exception.RepositoryAlreadySavedException;
+import io.github.pomian99.github_repo.exception.RepositoryNotSavedException;
 import io.github.pomian99.github_repo.model.LocalRepositoryDetail;
 import io.github.pomian99.github_repo.model.RepoDetail;
 import io.github.pomian99.github_repo.repository.LocalRepoRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
@@ -28,6 +30,13 @@ public class LocalRepoService {
         LocalRepositoryDetail saved = localRepoRepository.save(toEntity(fetched));
         log.info("Saved repository {} with id {}", saved.getFullName(), saved.getId());
         return toRepoDetail(saved);
+    }
+
+    @Transactional(readOnly = true)
+    public RepoDetail findSaved(String owner, String repo) {
+        LocalRepositoryDetail repository = localRepoRepository.findByFullNameIgnoreCase(owner + "/" + repo)
+                .orElseThrow(() -> new RepositoryNotSavedException(owner, repo));
+        return toRepoDetail(repository);
     }
 
     private static LocalRepositoryDetail toEntity(RepoDetail detail) {
