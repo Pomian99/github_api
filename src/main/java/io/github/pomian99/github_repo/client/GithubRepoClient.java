@@ -7,7 +7,8 @@ import org.springframework.web.bind.annotation.PathVariable;
 
 @FeignClient(
         name = "github",
-        url = "https://api.github.com"
+        url = "https://api.github.com",
+        configuration = GithubClientConfig.class
 )
 public interface GithubRepoClient {
 
