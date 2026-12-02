@@ -69,7 +69,7 @@ class GithubErrorDecoderTest {
     private static Response githubResponse(int status) {
         Request request = Request.create(
                 Request.HttpMethod.GET,
-                "https://api.github.com/repos/octocat/hello-world",
+                "https://api.github.com/repos/owner/test-repo",
                 Map.of(),
                 null,
                 StandardCharsets.UTF_8,
