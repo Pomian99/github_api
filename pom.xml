@@ -79,12 +79,12 @@
 			<artifactId>h2</artifactId>
 			<scope>test</scope>
 		</dependency>
-		<!-- Standalone: WireMock's own Jetty and Jackson are shaded, so they cannot clash with
-		     the versions Spring Boot brings. Not managed by Spring Boot, hence the version. -->
+		<!-- WireMock with Spring Boot test support (@EnableWireMock). Brings WireMock itself.
+		     Not managed by Spring Boot, hence the version. -->
 		<dependency>
-			<groupId>org.wiremock</groupId>
-			<artifactId>wiremock-standalone</artifactId>
-			<version>3.13.2</version>
+			<groupId>org.wiremock.integrations</groupId>
+			<artifactId>wiremock-spring-boot</artifactId>
+			<version>4.4.3</version>
 			<scope>test</scope>
 		</dependency>
 	</dependencies>
