@@ -93,6 +93,29 @@ class GithubRepoControllerTest {
     }
 
     @Test
+    void getRepository_foundOnGithub_returnsDetails() throws Exception {
+        // given
+        when(githubRepoService.getRepoDetail("owner", "test-repo")).thenReturn(new RepoDetail(
+                "owner/test-repo",
+                "Test repository",
+                "https://github.com/owner/test-repo.git",
+                100,
+                Instant.parse("2020-01-01T12:00:00Z")
+        ));
+
+        // when
+        var result = mockMvc.perform(get("/repositories/owner/test-repo"));
+
+        // then
+        result.andExpect(status().isOk())
+                .andExpect(jsonPath("$.fullName").value("owner/test-repo"))
+                .andExpect(jsonPath("$.description").value("Test repository"))
+                .andExpect(jsonPath("$.cloneUrl").value("https://github.com/owner/test-repo.git"))
+                .andExpect(jsonPath("$.stars").value(100))
+                .andExpect(jsonPath("$.createdAt").value("2020-01-01T12:00:00Z"));
+    }
+
+    @Test
     void getRepository_notFoundOnGithub_returnsProblemDetail() throws Exception {
         // given
         when(githubRepoService.getRepoDetail("octocat", "missing"))
