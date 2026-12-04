@@ -2,6 +2,7 @@ package io.github.pomian99.github_repo.controller;
 
 import feign.FeignException;
 import feign.Request;
+import io.github.pomian99.github_repo.exception.GithubUnavailableException;
 import io.github.pomian99.github_repo.exception.RepositoryAlreadySavedException;
 import io.github.pomian99.github_repo.exception.RepositoryNotFoundException;
 import io.github.pomian99.github_repo.model.RepoDetail;
@@ -121,6 +122,24 @@ class GithubRepoControllerTest {
         // then
         result.andExpect(status().isBadGateway())
                 .andExpect(jsonPath("$.detail").value("GitHub API request failed"));
+    }
+
+    @Test
+    void getRepository_githubUnavailable_returnsServiceUnavailable() throws Exception {
+        // given
+        when(githubRepoService.getRepoDetail("owner", "test-repo"))
+                .thenThrow(new GithubUnavailableException("owner", "test-repo"));
+
+        // when
+        var result = mockMvc.perform(get("/repositories/owner/test-repo"));
+
+        // then
+        result.andExpect(status().isServiceUnavailable())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(503))
+                .andExpect(jsonPath("$.detail").value(
+                        "GitHub is temporarily unavailable, cannot fetch repository owner/test-repo"
+                ));
     }
 
     @Test

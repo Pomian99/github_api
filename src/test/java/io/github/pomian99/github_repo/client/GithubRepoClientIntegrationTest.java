@@ -2,9 +2,10 @@ package io.github.pomian99.github_repo.client;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.client.WireMock;
+import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.stubbing.Scenario;
 import feign.FeignException;
-import feign.RetryableException;
+import io.github.pomian99.github_repo.exception.GithubUnavailableException;
 import io.github.pomian99.github_repo.model.GithubRepo;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,6 +16,7 @@ import org.wiremock.spring.InjectWireMock;
 
 import java.time.Instant;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.notFound;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
@@ -24,14 +26,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-/**
- * The real Feign client with GithubClientConfig (error decoder and retryer) against WireMock,
- * which plays GitHub: an HTTP server on a random port that answers as each test tells it and
- * records every request, so the test can check how many times Feign called it.
- * How the application turns the client's exceptions into responses is GithubRepoControllerTest's job.
- */
 @SpringBootTest(properties = {
-        // Feign prints every attempt and "---> RETRYING" in the test output.
         "spring.cloud.openfeign.client.config.github.logger-level=basic",
         "logging.level.io.github.pomian99.github_repo.client=DEBUG"
 })
@@ -84,8 +79,7 @@ class GithubRepoClientIntegrationTest {
 
     @Test
     void getRepo_githubUnavailableTwice_retriesAndReturnsRepository() {
-        // given: a scenario has a state that every matched call can move on,
-        // so the same request gets 503, then 503 again, then 200
+        // given
         github.stubFor(WireMock.get(GITHUB_PATH)
                 .inScenario("GitHub recovers")
                 .whenScenarioStateIs(Scenario.STARTED)
@@ -110,19 +104,31 @@ class GithubRepoClientIntegrationTest {
     }
 
     @Test
-    void getRepo_githubAlwaysFailsWith500_throwsAfterThreeCalls() {
+    void getRepo_githubAlwaysFailsWith500_fallsBackAfterThreeCalls() {
         // given
         github.stubFor(WireMock.get(GITHUB_PATH).willReturn(serverError()));
 
         // when
-        RetryableException exception = assertThrows(
-                RetryableException.class,
+        assertThrows(
+                GithubUnavailableException.class,
                 () -> githubRepoClient.getRepo(OWNER, REPO)
         );
 
-        // then: GithubClientConfig allows 3 calls in total, then the last error is thrown
-        assertEquals(500, exception.status());
+        // then
         github.verify(3, getRequestedFor(urlEqualTo(GITHUB_PATH)));
+    }
+
+    @Test
+    void getRepo_connectionResetEveryTime_fallsBack() {
+        // given
+        github.stubFor(WireMock.get(GITHUB_PATH)
+                .willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER)));
+
+        // when / then
+        assertThrows(
+                GithubUnavailableException.class,
+                () -> githubRepoClient.getRepo(OWNER, REPO)
+        );
     }
 
     @Test
