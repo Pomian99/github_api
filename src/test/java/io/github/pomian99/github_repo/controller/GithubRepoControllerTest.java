@@ -5,6 +5,7 @@ import feign.Request;
 import io.github.pomian99.github_repo.exception.GithubUnavailableException;
 import io.github.pomian99.github_repo.exception.RepositoryAlreadySavedException;
 import io.github.pomian99.github_repo.exception.RepositoryNotFoundException;
+import io.github.pomian99.github_repo.exception.RepositoryNotSavedException;
 import io.github.pomian99.github_repo.model.RepoDetail;
 import io.github.pomian99.github_repo.service.GithubRepoService;
 import io.github.pomian99.github_repo.service.LocalRepoService;
@@ -23,6 +24,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -90,6 +92,44 @@ class GithubRepoControllerTest {
         // then
         result.andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("Repository octocat/missing not found"));
+    }
+
+    @Test
+    void updateRepository_saved_returnsOkWithRefreshedDetails() throws Exception {
+        // given
+        when(localRepoService.update("owner", "test-repo")).thenReturn(new RepoDetail(
+                "owner/test-repo",
+                "Test repository",
+                "https://github.com/owner/test-repo.git",
+                100,
+                Instant.parse("2020-01-01T12:00:00Z")
+        ));
+
+        // when
+        var result = mockMvc.perform(put("/repositories/owner/test-repo"));
+
+        // then
+        result.andExpect(status().isOk())
+                .andExpect(jsonPath("$.fullName").value("owner/test-repo"))
+                .andExpect(jsonPath("$.description").value("Test repository"))
+                .andExpect(jsonPath("$.cloneUrl").value("https://github.com/owner/test-repo.git"))
+                .andExpect(jsonPath("$.stars").value(100))
+                .andExpect(jsonPath("$.createdAt").value("2020-01-01T12:00:00Z"));
+    }
+
+    @Test
+    void updateRepository_notSaved_returnsNotFound() throws Exception {
+        // given
+        when(localRepoService.update("owner", "test-repo"))
+                .thenThrow(new RepositoryNotSavedException("owner", "test-repo"));
+
+        // when
+        var result = mockMvc.perform(put("/repositories/owner/test-repo"));
+
+        // then
+        result.andExpect(status().isNotFound())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.detail").value("Repository owner/test-repo is not saved"));
     }
 
     @Test

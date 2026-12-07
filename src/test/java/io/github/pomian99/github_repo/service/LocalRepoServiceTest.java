@@ -99,6 +99,79 @@ class LocalRepoServiceTest {
     }
 
     @Test
+    void update_saved_overwritesRowWithDataFromGithub() {
+        // given
+        LocalRepositoryDetail stored = new LocalRepositoryDetail(
+                7L,
+                "owner/test-repo",
+                "Old description",
+                "https://github.com/owner/test-repo.git",
+                10,
+                Instant.parse("2020-01-01T12:00:00Z")
+        );
+        when(localRepoRepository.findByFullNameIgnoreCase("owner/test-repo")).thenReturn(Optional.of(stored));
+        when(githubRepoService.getRepoDetail("owner", "test-repo")).thenReturn(testRepoFromGithub());
+        when(localRepoRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        // when
+        RepoDetail result = localRepoService.update("owner", "test-repo");
+
+        // then
+        ArgumentCaptor<LocalRepositoryDetail> captor = ArgumentCaptor.forClass(LocalRepositoryDetail.class);
+        verify(localRepoRepository).save(captor.capture());
+        LocalRepositoryDetail saved = captor.getValue();
+        assertEquals(7L, saved.getId());
+        assertEquals("owner/Test-Repo", saved.getFullName());
+        assertEquals("Test repository", saved.getDescription());
+        assertEquals("https://github.com/owner/Test-Repo.git", saved.getCloneUrl());
+        assertEquals(100, saved.getStars());
+        assertEquals(Instant.parse("2020-01-01T12:00:00Z"), saved.getCreatedAt());
+        assertEquals(testRepoFromGithub(), result);
+    }
+
+    @Test
+    void update_notSaved_throwsNotSavedWithoutAskingGithub() {
+        // given
+        when(localRepoRepository.findByFullNameIgnoreCase("owner/test-repo")).thenReturn(Optional.empty());
+
+        // when
+        RepositoryNotSavedException exception = assertThrows(
+                RepositoryNotSavedException.class,
+                () -> localRepoService.update("owner", "test-repo")
+        );
+
+        // then
+        assertEquals("Repository owner/test-repo is not saved", exception.getMessage());
+        verifyNoInteractions(githubRepoService);
+        verify(localRepoRepository, never()).save(any());
+    }
+
+    @Test
+    void update_notFoundOnGithub_savesNothing() {
+        // given
+        LocalRepositoryDetail stored = new LocalRepositoryDetail(
+                7L,
+                "owner/test-repo",
+                "Old description",
+                "https://github.com/owner/test-repo.git",
+                10,
+                Instant.parse("2020-01-01T12:00:00Z")
+        );
+        when(localRepoRepository.findByFullNameIgnoreCase("owner/test-repo")).thenReturn(Optional.of(stored));
+        when(githubRepoService.getRepoDetail("owner", "test-repo"))
+                .thenThrow(new RepositoryNotFoundException("owner", "test-repo"));
+
+        // when
+        assertThrows(
+                RepositoryNotFoundException.class,
+                () -> localRepoService.update("owner", "test-repo")
+        );
+
+        // then
+        verify(localRepoRepository, never()).save(any());
+    }
+
+    @Test
     void findSaved_saved_returnsStoredDetails() {
         // given
         LocalRepositoryDetail stored = new LocalRepositoryDetail(
@@ -132,6 +205,18 @@ class LocalRepoServiceTest {
 
         // then
         assertEquals("Repository octocat/hello-world is not saved", exception.getMessage());
+    }
+
+    // GitHub's current state differs from the stored row: other case in the name, new
+    // description, more stars.
+    private static RepoDetail testRepoFromGithub() {
+        return new RepoDetail(
+                "owner/Test-Repo",
+                "Test repository",
+                "https://github.com/owner/Test-Repo.git",
+                100,
+                Instant.parse("2020-01-01T12:00:00Z")
+        );
     }
 
     private static RepoDetail helloWorld() {

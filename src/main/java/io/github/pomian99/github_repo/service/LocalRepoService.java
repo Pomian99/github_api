@@ -32,6 +32,25 @@ public class LocalRepoService {
         return toRepoDetail(saved);
     }
 
+    // Without @Transactional for the same reason as save. The entity read here is detached
+    // by the time GitHub answers, so save() merges the changes into the existing row by its id.
+    public RepoDetail update(String owner, String repo) {
+        // Only a saved repository can be updated. Checked first, so GitHub is not asked in vain.
+        LocalRepositoryDetail repository = localRepoRepository.findByFullNameIgnoreCase(owner + "/" + repo)
+                .orElseThrow(() -> new RepositoryNotSavedException(owner, repo));
+
+        RepoDetail fetched = githubRepoService.getRepoDetail(owner, repo);
+        repository.setFullName(fetched.fullName());
+        repository.setDescription(fetched.description());
+        repository.setCloneUrl(fetched.cloneUrl());
+        repository.setStars(fetched.stars());
+        repository.setCreatedAt(fetched.createdAt());
+
+        LocalRepositoryDetail updated = localRepoRepository.save(repository);
+        log.info("Updated repository {} with id {}", updated.getFullName(), updated.getId());
+        return toRepoDetail(updated);
+    }
+
     @Transactional(readOnly = true)
     public RepoDetail findSaved(String owner, String repo) {
         LocalRepositoryDetail repository = localRepoRepository.findByFullNameIgnoreCase(owner + "/" + repo)

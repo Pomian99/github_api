@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -74,6 +75,53 @@ class LocalRepositoryApiIntegrationTest {
         // then
         result.andExpect(status().isConflict());
         assertEquals(1, localRepoRepository.count());
+    }
+
+    @Test
+    void saveThenUpdate_githubDataChanged_overwritesSameRow() throws Exception {
+        // given
+        when(githubRepoClient.getRepo("owner", "test-repo")).thenReturn(new GithubRepo(
+                "owner/test-repo",
+                "Old description",
+                "https://github.com/owner/test-repo.git",
+                10,
+                Instant.parse("2020-01-01T12:00:00Z")
+        ));
+        mockMvc.perform(post("/repositories/owner/test-repo"))
+                .andExpect(status().isCreated());
+        Long savedId = localRepoRepository.findByFullNameIgnoreCase("owner/test-repo").orElseThrow().getId();
+        when(githubRepoClient.getRepo("owner", "test-repo")).thenReturn(new GithubRepo(
+                "owner/test-repo",
+                "Test repository",
+                "https://github.com/owner/test-repo.git",
+                100,
+                Instant.parse("2020-01-01T12:00:00Z")
+        ));
+
+        // when
+        var result = mockMvc.perform(put("/repositories/owner/test-repo"));
+
+        // then
+        result.andExpect(status().isOk())
+                .andExpect(jsonPath("$.description").value("Test repository"))
+                .andExpect(jsonPath("$.stars").value(100));
+        mockMvc.perform(get("/local/repositories/owner/test-repo"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.description").value("Test repository"))
+                .andExpect(jsonPath("$.stars").value(100));
+        assertEquals(1, localRepoRepository.count());
+        assertEquals(savedId, localRepoRepository.findByFullNameIgnoreCase("owner/test-repo").orElseThrow().getId());
+    }
+
+    @Test
+    void update_notSaved_returnsNotFoundAndSavesNothing() throws Exception {
+        // when
+        var result = mockMvc.perform(put("/repositories/owner/test-repo"));
+
+        // then
+        result.andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Repository owner/test-repo is not saved"));
+        assertEquals(0, localRepoRepository.count());
     }
 
     @Test
