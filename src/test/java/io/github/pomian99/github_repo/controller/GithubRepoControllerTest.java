@@ -20,9 +20,12 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Map;
 
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -133,6 +136,32 @@ class GithubRepoControllerTest {
     }
 
     @Test
+    void deleteRepository_saved_returnsNoContent() throws Exception {
+        // when
+        var result = mockMvc.perform(delete("/repositories/owner/test-repo"));
+
+        // then
+        result.andExpect(status().isNoContent())
+                .andExpect(content().string(""));
+        verify(localRepoService).delete("owner", "test-repo");
+    }
+
+    @Test
+    void deleteRepository_notSaved_returnsNotFound() throws Exception {
+        // given
+        doThrow(new RepositoryNotSavedException("owner", "test-repo"))
+                .when(localRepoService).delete("owner", "test-repo");
+
+        // when
+        var result = mockMvc.perform(delete("/repositories/owner/test-repo"));
+
+        // then
+        result.andExpect(status().isNotFound())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.detail").value("Repository owner/test-repo is not saved"));
+    }
+
+    @Test
     void getRepository_foundOnGithub_returnsDetails() throws Exception {
         // given
         when(githubRepoService.getRepoDetail("owner", "test-repo")).thenReturn(new RepoDetail(
@@ -206,13 +235,13 @@ class GithubRepoControllerTest {
     }
 
     @Test
-    void deleteRepository_methodNotSupported_returnsMethodNotAllowed() throws Exception {
+    void patchRepository_methodNotSupported_returnsMethodNotAllowed() throws Exception {
         // when
-        var result = mockMvc.perform(delete("/repositories/octocat/hello-world"));
+        var result = mockMvc.perform(patch("/repositories/octocat/hello-world"));
 
         // then
         result.andExpect(status().isMethodNotAllowed())
-                .andExpect(jsonPath("$.detail").value("Method DELETE is not supported here"));
+                .andExpect(jsonPath("$.detail").value("Method PATCH is not supported here"));
     }
 
     @Test

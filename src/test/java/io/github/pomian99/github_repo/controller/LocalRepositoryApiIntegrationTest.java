@@ -15,6 +15,7 @@ import java.time.Instant;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -122,6 +123,39 @@ class LocalRepositoryApiIntegrationTest {
         result.andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("Repository owner/test-repo is not saved"));
         assertEquals(0, localRepoRepository.count());
+    }
+
+    @Test
+    void saveThenDelete_savedRepository_removesRow() throws Exception {
+        // given
+        when(githubRepoClient.getRepo("owner", "test-repo")).thenReturn(new GithubRepo(
+                "owner/test-repo",
+                "Test repository",
+                "https://github.com/owner/test-repo.git",
+                100,
+                Instant.parse("2020-01-01T12:00:00Z")
+        ));
+        mockMvc.perform(post("/repositories/owner/test-repo"))
+                .andExpect(status().isCreated());
+
+        // when: the name is written in a different case than when it was saved
+        var result = mockMvc.perform(delete("/repositories/OWNER/TEST-REPO"));
+
+        // then
+        result.andExpect(status().isNoContent());
+        mockMvc.perform(get("/local/repositories/owner/test-repo"))
+                .andExpect(status().isNotFound());
+        assertEquals(0, localRepoRepository.count());
+    }
+
+    @Test
+    void delete_notSaved_returnsNotFound() throws Exception {
+        // when
+        var result = mockMvc.perform(delete("/repositories/owner/test-repo"));
+
+        // then
+        result.andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Repository owner/test-repo is not saved"));
     }
 
     @Test

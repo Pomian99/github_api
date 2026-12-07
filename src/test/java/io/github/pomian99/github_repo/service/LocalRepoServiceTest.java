@@ -172,6 +172,43 @@ class LocalRepoServiceTest {
     }
 
     @Test
+    void delete_saved_deletesRowWithoutAskingGithub() {
+        // given
+        LocalRepositoryDetail stored = new LocalRepositoryDetail(
+                7L,
+                "owner/test-repo",
+                "Test repository",
+                "https://github.com/owner/test-repo.git",
+                100,
+                Instant.parse("2020-01-01T12:00:00Z")
+        );
+        when(localRepoRepository.findByFullNameIgnoreCase("owner/test-repo")).thenReturn(Optional.of(stored));
+
+        // when
+        localRepoService.delete("owner", "test-repo");
+
+        // then
+        verify(localRepoRepository).delete(stored);
+        verifyNoInteractions(githubRepoService);
+    }
+
+    @Test
+    void delete_notSaved_throwsNotSavedAndDeletesNothing() {
+        // given
+        when(localRepoRepository.findByFullNameIgnoreCase("owner/test-repo")).thenReturn(Optional.empty());
+
+        // when
+        RepositoryNotSavedException exception = assertThrows(
+                RepositoryNotSavedException.class,
+                () -> localRepoService.delete("owner", "test-repo")
+        );
+
+        // then
+        assertEquals("Repository owner/test-repo is not saved", exception.getMessage());
+        verify(localRepoRepository, never()).delete(any());
+    }
+
+    @Test
     void findSaved_saved_returnsStoredDetails() {
         // given
         LocalRepositoryDetail stored = new LocalRepositoryDetail(

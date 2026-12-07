@@ -51,6 +51,15 @@ public class LocalRepoService {
         return toRepoDetail(updated);
     }
 
+    // GitHub is not asked here, so one transaction can cover the lookup and the delete.
+    @Transactional
+    public void delete(String owner, String repo) {
+        LocalRepositoryDetail repository = localRepoRepository.findByFullNameIgnoreCase(owner + "/" + repo)
+                .orElseThrow(() -> new RepositoryNotSavedException(owner, repo));
+        localRepoRepository.delete(repository);
+        log.info("Deleted repository {} with id {}", repository.getFullName(), repository.getId());
+    }
+
     @Transactional(readOnly = true)
     public RepoDetail findSaved(String owner, String repo) {
         LocalRepositoryDetail repository = localRepoRepository.findByFullNameIgnoreCase(owner + "/" + repo)
