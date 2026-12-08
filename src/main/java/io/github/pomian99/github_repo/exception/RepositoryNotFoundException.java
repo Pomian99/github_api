@@ -1,8 +1,12 @@
 package io.github.pomian99.github_repo.exception;
 
-public class RepositoryNotFoundException extends RuntimeException {
+import org.springframework.http.HttpStatus;
 
+public class RepositoryNotFoundException extends GithubRepoException {
     public RepositoryNotFoundException(String owner, String repo) {
-        super("Repository %s/%s not found".formatted(owner, repo));
+        super(
+                String.format("Repository %s/%s not found", owner, repo),
+                HttpStatus.NOT_FOUND
+        );
     }
 }
