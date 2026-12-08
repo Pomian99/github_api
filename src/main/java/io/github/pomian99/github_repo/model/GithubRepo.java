@@ -5,7 +5,6 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.time.Instant;
 
-
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record GithubRepo(
         @JsonProperty("full_name") String fullName,
