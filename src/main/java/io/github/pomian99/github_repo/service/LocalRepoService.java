@@ -41,16 +41,8 @@ public class LocalRepoService {
     // by the time GitHub answers, so save() merges the changes into the existing row by its id.
     public RepoDetail update(String owner, String repo) {
         // Only a saved repository can be updated. Checked first, so GitHub is not asked in vain.
-        LocalRepositoryDetail repository = localRepoRepository.findByFullNameIgnoreCase(fullName(owner, repo))
-                .orElseThrow(() -> new RepositoryNotSavedException(owner, repo));
-
-        RepoDetail fetched = githubRepoService.getRepoDetail(owner, repo);
-        repository.setFullName(fetched.fullName());
-        repository.setDescription(fetched.description());
-        repository.setCloneUrl(fetched.cloneUrl());
-        repository.setStars(fetched.stars());
-        repository.setCreatedAt(fetched.createdAt());
-
+        LocalRepositoryDetail repository = findSavedOrThrow(owner, repo);
+        repository.update(githubRepoService.getRepoDetail(owner, repo));
         LocalRepositoryDetail updated = localRepoRepository.save(repository);
         log.info("Updated repository {} with id {}", updated.getFullName(), updated.getId());
         return repoDetailMapper.toDto(updated);
@@ -59,17 +51,19 @@ public class LocalRepoService {
     // GitHub is not asked here, so one transaction can cover the lookup and the delete.
     @Transactional
     public void delete(String owner, String repo) {
-        LocalRepositoryDetail repository = localRepoRepository.findByFullNameIgnoreCase(fullName(owner, repo))
-                .orElseThrow(() -> new RepositoryNotSavedException(owner, repo));
+        LocalRepositoryDetail repository = findSavedOrThrow(owner, repo);
         localRepoRepository.delete(repository);
         log.info("Deleted repository {} with id {}", repository.getFullName(), repository.getId());
     }
 
     @Transactional(readOnly = true)
     public RepoDetail findSaved(String owner, String repo) {
-        LocalRepositoryDetail repository = localRepoRepository.findByFullNameIgnoreCase(fullName(owner, repo))
+        return repoDetailMapper.toDto(findSavedOrThrow(owner, repo));
+    }
+
+    private LocalRepositoryDetail findSavedOrThrow(String owner, String repo) {
+        return localRepoRepository.findByFullNameIgnoreCase(fullName(owner, repo))
                 .orElseThrow(() -> new RepositoryNotSavedException(owner, repo));
-        return repoDetailMapper.toDto(repository);
     }
 
     private static String fullName(String owner, String repo) {

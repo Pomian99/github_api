@@ -39,6 +39,16 @@ public class LocalRepositoryDetail {
     @Column(nullable = false)
     private Instant createdAt;
 
+    // Overwrites the stored details with what GitHub returns now. The id stays, so the row
+    // is updated, not added.
+    public void update(RepoDetail detail) {
+        this.fullName = detail.fullName();
+        this.description = detail.description();
+        this.cloneUrl = detail.cloneUrl();
+        this.stars = detail.stars();
+        this.createdAt = detail.createdAt();
+    }
+
     @Override
     public boolean equals(Object o) {
         if (this == o) {
