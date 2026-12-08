@@ -14,6 +14,9 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Slf4j
 public class LocalRepoService {
+    // GitHub's full_name joins the owner and the repository name with a slash, e.g. "owner/test-repo".
+    private static final String FULL_NAME_SEPARATOR = "/";
+
     private final GithubRepoService githubRepoService;
     private final LocalRepoRepository localRepoRepository;
 
@@ -22,7 +25,7 @@ public class LocalRepoService {
     public RepoDetail save(String owner, String repo) {
         // Business Validation: repositories.full_name is unique, so a repository saved before
         // is refused. Checked first, so GitHub is not asked in vain.
-        if (localRepoRepository.existsByFullNameIgnoreCase(owner + "/" + repo)) {
+        if (localRepoRepository.existsByFullNameIgnoreCase(fullName(owner, repo))) {
             throw new RepositoryAlreadySavedException(owner, repo);
         }
 
@@ -36,7 +39,7 @@ public class LocalRepoService {
     // by the time GitHub answers, so save() merges the changes into the existing row by its id.
     public RepoDetail update(String owner, String repo) {
         // Only a saved repository can be updated. Checked first, so GitHub is not asked in vain.
-        LocalRepositoryDetail repository = localRepoRepository.findByFullNameIgnoreCase(owner + "/" + repo)
+        LocalRepositoryDetail repository = localRepoRepository.findByFullNameIgnoreCase(fullName(owner, repo))
                 .orElseThrow(() -> new RepositoryNotSavedException(owner, repo));
 
         RepoDetail fetched = githubRepoService.getRepoDetail(owner, repo);
@@ -54,7 +57,7 @@ public class LocalRepoService {
     // GitHub is not asked here, so one transaction can cover the lookup and the delete.
     @Transactional
     public void delete(String owner, String repo) {
-        LocalRepositoryDetail repository = localRepoRepository.findByFullNameIgnoreCase(owner + "/" + repo)
+        LocalRepositoryDetail repository = localRepoRepository.findByFullNameIgnoreCase(fullName(owner, repo))
                 .orElseThrow(() -> new RepositoryNotSavedException(owner, repo));
         localRepoRepository.delete(repository);
         log.info("Deleted repository {} with id {}", repository.getFullName(), repository.getId());
@@ -62,9 +65,13 @@ public class LocalRepoService {
 
     @Transactional(readOnly = true)
     public RepoDetail findSaved(String owner, String repo) {
-        LocalRepositoryDetail repository = localRepoRepository.findByFullNameIgnoreCase(owner + "/" + repo)
+        LocalRepositoryDetail repository = localRepoRepository.findByFullNameIgnoreCase(fullName(owner, repo))
                 .orElseThrow(() -> new RepositoryNotSavedException(owner, repo));
         return toRepoDetail(repository);
+    }
+
+    private static String fullName(String owner, String repo) {
+        return owner + FULL_NAME_SEPARATOR + repo;
     }
 
     private static LocalRepositoryDetail toEntity(RepoDetail detail) {
