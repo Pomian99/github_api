@@ -3,13 +3,15 @@ package io.github.pomian99.github_repo.service;
 import io.github.pomian99.github_repo.exception.RepositoryAlreadySavedException;
 import io.github.pomian99.github_repo.exception.RepositoryNotFoundException;
 import io.github.pomian99.github_repo.exception.RepositoryNotSavedException;
+import io.github.pomian99.github_repo.mapper.RepoDetailMapper;
 import io.github.pomian99.github_repo.model.LocalRepositoryDetail;
 import io.github.pomian99.github_repo.model.RepoDetail;
 import io.github.pomian99.github_repo.repository.LocalRepoRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mapstruct.factory.Mappers;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -36,8 +38,15 @@ class LocalRepoServiceTest {
     @Mock
     LocalRepoRepository localRepoRepository;
 
-    @InjectMocks
     LocalRepoService localRepoService;
+
+    // The real generated mapper, not a mock: the tests check what ends up in the database
+    // and in the response, which is the mapper's work.
+    @BeforeEach
+    void setUp() {
+        RepoDetailMapper mapper = Mappers.getMapper(RepoDetailMapper.class);
+        localRepoService = new LocalRepoService(githubRepoService, localRepoRepository, mapper);
+    }
 
     @Test
     void save_notSavedBefore_savesRepositoryFromGithub() {

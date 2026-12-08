@@ -2,6 +2,7 @@ package io.github.pomian99.github_repo.service;
 
 import io.github.pomian99.github_repo.exception.RepositoryAlreadySavedException;
 import io.github.pomian99.github_repo.exception.RepositoryNotSavedException;
+import io.github.pomian99.github_repo.mapper.RepoDetailMapper;
 import io.github.pomian99.github_repo.model.LocalRepositoryDetail;
 import io.github.pomian99.github_repo.model.RepoDetail;
 import io.github.pomian99.github_repo.repository.LocalRepoRepository;
@@ -19,6 +20,7 @@ public class LocalRepoService {
 
     private final GithubRepoService githubRepoService;
     private final LocalRepoRepository localRepoRepository;
+    private final RepoDetailMapper repoDetailMapper;
 
     // Without @Transactional on purpose: a transaction would hold a database connection
     // while waiting for GitHub. Each repository call runs in its own short transaction.
@@ -30,9 +32,9 @@ public class LocalRepoService {
         }
 
         RepoDetail fetched = githubRepoService.getRepoDetail(owner, repo);
-        LocalRepositoryDetail saved = localRepoRepository.save(toEntity(fetched));
+        LocalRepositoryDetail saved = localRepoRepository.save(repoDetailMapper.toEntity(fetched));
         log.info("Saved repository {} with id {}", saved.getFullName(), saved.getId());
-        return toRepoDetail(saved);
+        return repoDetailMapper.toDto(saved);
     }
 
     // Without @Transactional for the same reason as save. The entity read here is detached
@@ -51,7 +53,7 @@ public class LocalRepoService {
 
         LocalRepositoryDetail updated = localRepoRepository.save(repository);
         log.info("Updated repository {} with id {}", updated.getFullName(), updated.getId());
-        return toRepoDetail(updated);
+        return repoDetailMapper.toDto(updated);
     }
 
     // GitHub is not asked here, so one transaction can cover the lookup and the delete.
@@ -67,31 +69,10 @@ public class LocalRepoService {
     public RepoDetail findSaved(String owner, String repo) {
         LocalRepositoryDetail repository = localRepoRepository.findByFullNameIgnoreCase(fullName(owner, repo))
                 .orElseThrow(() -> new RepositoryNotSavedException(owner, repo));
-        return toRepoDetail(repository);
+        return repoDetailMapper.toDto(repository);
     }
 
     private static String fullName(String owner, String repo) {
         return owner + FULL_NAME_SEPARATOR + repo;
-    }
-
-    private static LocalRepositoryDetail toEntity(RepoDetail detail) {
-        return new LocalRepositoryDetail(
-                null,
-                detail.fullName(),
-                detail.description(),
-                detail.cloneUrl(),
-                detail.stars(),
-                detail.createdAt()
-        );
-    }
-
-    private static RepoDetail toRepoDetail(LocalRepositoryDetail repository) {
-        return new RepoDetail(
-                repository.getFullName(),
-                repository.getDescription(),
-                repository.getCloneUrl(),
-                repository.getStars(),
-                repository.getCreatedAt()
-        );
     }
 }
